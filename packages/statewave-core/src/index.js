@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
+const SAVE_DEBOUNCE_MS = 250;
+
 const STOPWORDS = new Set([
   "a","an","the","is","are","was","were","do","does","did","i","you","we","they",
   "it","of","to","in","on","for","and","or","what","when","how","where","which",
@@ -57,26 +59,56 @@ export class StatewaveStore {
     this.persistPath = persistPath || null;
     this.episodes = new Map(); // id -> episode
     this.hashIndex = new Set(); // contentHash set, for idempotent ingestion
+    this._saveTimer = null;
+    this._dirty = false;
     this._load();
   }
 
   _load() {
-    if (this.persistPath && existsSync(this.persistPath)) {
+    if (!this.persistPath || !existsSync(this.persistPath)) return;
+    try {
       const raw = JSON.parse(readFileSync(this.persistPath, "utf-8"));
       for (const ep of raw.episodes || []) {
         this.episodes.set(ep.id, ep);
         this.hashIndex.add(ep.contentHash);
       }
+    } catch (err) {
+      // A truncated/corrupt db.json (e.g. process killed mid-write) should not
+      // take the whole server down — start from an empty store instead, and
+      // say so loudly so it's not a silent data loss.
+      console.warn(
+        `StatewaveStore: could not read ${this.persistPath} (${err.message}). ` +
+          `Starting from an empty store — delete the file or restore a backup if this is unexpected.`
+      );
     }
   }
 
+  /**
+   * Writes are debounced: a burst of createEpisode calls (e.g. ingestion, or
+   * several chat turns landing close together) coalesces into a single
+   * writeFileSync instead of rewriting the whole store on every call.
+   */
   _save() {
     if (!this.persistPath) return;
+    this._dirty = true;
+    if (this._saveTimer) return;
+    this._saveTimer = setTimeout(() => this.flush(), SAVE_DEBOUNCE_MS);
+    this._saveTimer.unref?.();
+  }
+
+  /** Forces any pending write out immediately — call this before process exit. */
+  flush() {
+    if (this._saveTimer) {
+      clearTimeout(this._saveTimer);
+      this._saveTimer = null;
+    }
+    if (!this.persistPath || !this._dirty) return;
     mkdirSync(dirname(this.persistPath), { recursive: true });
     writeFileSync(
       this.persistPath,
       JSON.stringify({ episodes: [...this.episodes.values()] }, null, 2)
     );
+    this._dirty = false;
   }
 
   /**

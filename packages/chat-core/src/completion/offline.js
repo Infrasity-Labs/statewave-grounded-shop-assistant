@@ -1,5 +1,5 @@
 /**
- * Zero-dependency fallback completionFn used when no GEMINI_API_KEY is set,
+ * Zero-dependency fallback completionFn used when no OPENROUTER_API_KEY is set,
  * so the whole use case is runnable and demonstrable with no secrets at all.
  * It's rule-based, not a language model: it composes an answer directly out
  * of the retrieved evidence and cites everything it uses.
