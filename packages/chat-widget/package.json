@@ -1,0 +1,8 @@
+{
+  "name": "chat-widget",
+  "version": "1.0.0",
+  "description": "Drop-in vanilla-JS grounded chat widget. Mirrors @statewavedev/chat-widget's mountStatewaveChat() contract. Browser-only, served as a static ES module.",
+  "type": "module",
+  "main": "src/mount.js",
+  "license": "Apache-2.0"
+}
