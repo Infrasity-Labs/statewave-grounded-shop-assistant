@@ -2,7 +2,7 @@
 
 ![Grounded shop assistant banner](docs/images/statewave-grounded-shop-assistant-banner.png)
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](#requirements)
+[![Node 18+](https://img.shields.io/badge/node-18%2B-blue)](#getting-started)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](#license)
 
 A runnable use case for **Statewave**: a grounded product advisor and support
@@ -194,8 +194,26 @@ least one citation survived validation against the retrieved evidence.
 | `OPENROUTER_API_KEY` | *(unset)* | When set, answers are generated via OpenRouter. When unset, the offline rule-based responder is used, the whole demo still works. |
 | `OPENROUTER_MODEL` | `openai/gpt-4o-mini` | OpenRouter model to use when `OPENROUTER_API_KEY` is set. |
 | `PORT` | `4000` | Port the demo server listens on. |
+| `OPS_API_KEY` | *(unset)* | Bearer token required on `/api/ops/*`. Unset = open (fine for local demo only); the server logs a warning on boot when unset. |
+| `TRUST_PROXY` | *(unset)* | Set to `1` if this runs behind a reverse proxy/load balancer, so the per-IP rate limiter reads the real client IP from `X-Forwarded-For` instead of the proxy's. Leave unset for local/direct runs. |
 
 See `.env.example`.
+
+### Production notes
+
+This is a demo, and a few things are intentionally sized for that:
+
+- `server/data/db.json` is a single JSON file rewritten on every write burst
+  (debounced) — fine for a demo, not a real multi-instance datastore.
+- Sessions are in-memory per process (bounded by a 30-minute TTL and a
+  5,000-session cap) — they won't survive a restart or be shared across
+  instances.
+- Rate limiting is per-process and in-memory — behind multiple instances,
+  each instance enforces its own limit independently.
+
+If you fork this into something real, swap `StatewaveStore`'s persistence for
+a real database and move sessions/rate-limiting to a shared store (Redis,
+etc.).
 
 ## Notes on the data
 

@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { StatewaveStore } from "../src/index.js";
 
 test("createEpisode dedupes identical subject+sourceId+text", () => {
@@ -48,6 +51,38 @@ test("getContext respects globalMaxTokens budget", () => {
 
   const evidence = store.getContext({ readSubjects: ["shop:products"], query: "shade", globalMaxTokens: 50 });
   assert.ok(evidence.length <= 1, "should stop pulling more evidence once the budget is exhausted");
+});
+
+test("createEpisode debounces disk writes; flush() forces a write immediately", () => {
+  const dir = mkdtempSync(join(tmpdir(), "statewave-test-"));
+  const persistPath = join(dir, "db.json");
+  const store = new StatewaveStore({ persistPath });
+
+  store.createEpisode({ subject: "shop:products", sourceId: "P1", text: "hosta" });
+  assert.equal(existsSync(persistPath), false, "write should be debounced, not immediate");
+
+  store.flush();
+  assert.equal(existsSync(persistPath), true);
+  const onDisk = JSON.parse(readFileSync(persistPath, "utf-8"));
+  assert.equal(onDisk.episodes.length, 1);
+});
+
+test("flush() is a no-op when nothing is dirty", () => {
+  const dir = mkdtempSync(join(tmpdir(), "statewave-test-"));
+  const persistPath = join(dir, "db.json");
+  const store = new StatewaveStore({ persistPath });
+
+  store.flush();
+  assert.equal(existsSync(persistPath), false, "flush with no pending writes should not create a file");
+});
+
+test("a corrupt persisted file does not crash construction, and starts empty", () => {
+  const dir = mkdtempSync(join(tmpdir(), "statewave-test-"));
+  const persistPath = join(dir, "db.json");
+  writeFileSync(persistPath, "{ not valid json");
+
+  const store = new StatewaveStore({ persistPath });
+  assert.equal(store.compileSubject("shop:products").length, 0);
 });
 
 test("resolveCitations drops ids that were not in the retrieved evidence", () => {

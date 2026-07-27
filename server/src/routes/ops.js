@@ -74,6 +74,10 @@ router.get("/api/ops/gaps", (req, res) => {
  */
 router.post("/api/ops/gaps/:sourceId/resolve", (req, res) => {
   const { sourceId } = req.params;
+  if (typeof sourceId !== "string" || sourceId.length === 0 || sourceId.length > 200) {
+    return res.status(400).json({ error: "invalid sourceId" });
+  }
+
   const existing = store.compileSubject("ops:coverage-gaps").find((ep) => ep.sourceId === sourceId);
   if (!existing) return res.status(404).json({ error: "gap not found" });
 
