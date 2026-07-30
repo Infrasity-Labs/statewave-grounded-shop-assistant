@@ -1,6 +1,7 @@
 import { buildSystemPrompt, buildEvidenceBlock } from "./prompt.js";
 
 export { createOpenRouterCompletionFn } from "./completion/openrouter.js";
+export { createLiteLLMCompletionFn } from "./completion/litellm.js";
 export { createOfflineCompletionFn } from "./completion/offline.js";
 
 function parseModelJson(raw) {

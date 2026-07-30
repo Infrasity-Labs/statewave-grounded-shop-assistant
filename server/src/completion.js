@@ -1,10 +1,30 @@
-import { createOpenRouterCompletionFn, createOfflineCompletionFn } from "chat-core";
+import { createOpenRouterCompletionFn, createLiteLLMCompletionFn, createOfflineCompletionFn } from "chat-core";
 
-const apiKey = process.env.OPENROUTER_API_KEY;
-const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+const litellmBaseUrl = process.env.LITELLM_BASE_URL;
+const openrouterApiKey = process.env.OPENROUTER_API_KEY;
 
-export const completionFn = apiKey
-  ? createOpenRouterCompletionFn({ apiKey, model, title: "GreenHaven Statewave Demo" })
-  : createOfflineCompletionFn();
+let completionFn;
+let completionMode;
 
-export const completionMode = apiKey ? `openrouter:${model}` : "offline-rule-based";
+if (litellmBaseUrl) {
+  const model = process.env.LITELLM_MODEL || "gpt-4o-mini";
+  completionFn = createLiteLLMCompletionFn({
+    baseUrl: litellmBaseUrl,
+    apiKey: process.env.LITELLM_API_KEY,
+    model,
+  });
+  completionMode = `litellm:${model}`;
+} else if (openrouterApiKey) {
+  const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+  completionFn = createOpenRouterCompletionFn({
+    apiKey: openrouterApiKey,
+    model,
+    title: "GreenHaven Statewave Demo",
+  });
+  completionMode = `openrouter:${model}`;
+} else {
+  completionFn = createOfflineCompletionFn();
+  completionMode = "offline-rule-based";
+}
+
+export { completionFn, completionMode };
