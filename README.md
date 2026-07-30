@@ -16,8 +16,9 @@ assistant can't find grounded evidence for a question, it says so instead of
 guessing, and the gap is automatically logged so the content team can fix it.
 
 The whole demo runs **with zero setup and no API key**, using a deterministic
-offline responder. Add an `OPENROUTER_API_KEY` to get real LLM-generated
-answers instead.
+offline responder. Point it at an LLM gateway to get real LLM-generated
+answers instead (any OpenAI-compatible provider works, see
+[Enabling real LLM-generated answers](#enabling-real-llm-generated-answers)).
 
 > **Part of the Statewave ecosystem:** [Server](https://github.com/smaramwbc/statewave) · [Python SDK](https://github.com/smaramwbc/statewave-py) · [TypeScript SDK](https://github.com/smaramwbc/statewave-ts) · [Connectors](https://github.com/smaramwbc/statewave-connectors) · [Docs](https://github.com/smaramwbc/statewave-docs) · [Examples](https://github.com/smaramwbc/statewave-examples) · [Website + demo](https://statewave.ai) · [Admin](https://github.com/smaramwbc/statewave-admin)
 >
@@ -81,8 +82,9 @@ packages/
                      Content-hash idempotent, JSON-file persisted.
   chat-core/         Framework-independent grounded-chat engine: retrieval,
                      prompt construction, citation validation. LLM-agnostic
-                     via a completionFn, this repo wires up OpenRouter and an
-                     offline rule-based fallback (packages/chat-core/src/completion/).
+                     via a completionFn, this repo wires up an LLM gateway
+                     and an offline rule-based fallback
+                     (packages/chat-core/src/completion/).
   chat-widget/       Drop-in vanilla-JS chat UI, served as a static ES module,
                      no bundler required to clone-and-run this demo.
 server/
@@ -129,23 +131,26 @@ good enough to see grounding, citations, and the coverage-gap loop in action.
 cp .env.example .env
 ```
 
-Then set in `.env`:
+Then set in `.env`, pointing at an LLM gateway of your choice:
 
 ```
 OPENROUTER_API_KEY=your-key-here
 OPENROUTER_MODEL=openai/gpt-4o-mini   # optional, this is the default
 ```
 
+(Any OpenAI-compatible gateway works here, not just this one — see below
+for wiring up a different one.)
+
 Restart `npm run dev`. The server logs which completion mode is active, and
 `GET /healthz` reports it too.
 
-#### Using LiteLLM instead
+#### Using a different gateway (e.g. LiteLLM)
 
 LiteLLM isn't a model provider on its own, it's an OpenAI-compatible proxy
 you run in front of whichever provider(s) you configure it with (OpenAI,
 Anthropic, Bedrock, a local Ollama model, etc.), so it's only free if what's
-behind it is free (e.g. a local Ollama model). If you already run a LiteLLM
-proxy, point this demo at it instead of OpenRouter:
+behind it is free (e.g. a local Ollama model). If you'd rather point this
+demo at your own gateway or proxy instead of the default one:
 
 ```
 LITELLM_BASE_URL=http://localhost:4001/v1   # your LiteLLM proxy's OpenAI-compatible base URL
@@ -225,9 +230,9 @@ least one citation survived validation against the retrieved evidence.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPENROUTER_API_KEY` | *(unset)* | When set, answers are generated via OpenRouter. When unset, the offline rule-based responder is used, the whole demo still works. |
-| `OPENROUTER_MODEL` | `openai/gpt-4o-mini` | OpenRouter model to use when `OPENROUTER_API_KEY` is set. |
-| `LITELLM_BASE_URL` | *(unset)* | When set, answers are generated via a self-hosted LiteLLM proxy at this OpenAI-compatible base URL instead of OpenRouter. Takes priority over `OPENROUTER_API_KEY`. |
+| `OPENROUTER_API_KEY` | *(unset)* | When set, answers are generated via this LLM gateway. When unset, the offline rule-based responder is used, the whole demo still works. |
+| `OPENROUTER_MODEL` | `openai/gpt-4o-mini` | Model to use when `OPENROUTER_API_KEY` is set. |
+| `LITELLM_BASE_URL` | *(unset)* | When set, answers are generated via a self-hosted LiteLLM proxy at this OpenAI-compatible base URL instead. Takes priority over `OPENROUTER_API_KEY`. |
 | `LITELLM_API_KEY` | *(unset)* | Bearer token sent to the LiteLLM proxy, if your proxy requires one. |
 | `LITELLM_MODEL` | `gpt-4o-mini` | Model alias to request from the LiteLLM proxy. |
 | `PORT` | `4000` | Port the demo server listens on. |
