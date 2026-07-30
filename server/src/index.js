@@ -39,7 +39,7 @@ const server = app.listen(PORT, () => {
   console.log(`\nGreenHaven grounded shop assistant demo running:`);
   console.log(`  Storefront:  http://localhost:${PORT}/`);
   console.log(`  Ops console: http://localhost:${PORT}/ops.html`);
-  console.log(`  Completion mode: ${completionMode}${completionMode === "offline-rule-based" ? " (set OPENROUTER_API_KEY in .env for real generation)" : ""}`);
+  console.log(`  Completion mode: ${completionMode}${completionMode === "offline-rule-based" ? " (set OPENROUTER_API_KEY or LITELLM_BASE_URL in .env for real generation)" : ""}`);
   if (!process.env.OPS_API_KEY) {
     console.warn(
       "  WARNING: OPS_API_KEY is not set — /api/ops/* is UNAUTHENTICATED. " +
