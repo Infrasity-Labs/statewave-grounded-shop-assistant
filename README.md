@@ -1,4 +1,4 @@
- proper # Statewave Grounded Shop Assistant
+# Statewave Grounded Shop Assistant
 
 ![Grounded shop assistant banner](docs/images/statewave-grounded-shop-assistant-banner.png)
 
@@ -49,49 +49,9 @@ pattern end-to-end without a Statewave server or any external service:
 
 ## How it works
 
-```mermaid
-flowchart LR
-    subgraph content["Source content"]
-        CAT["catalog.json"]
-        SVC["service-content.json"]
-    end
+![Architecture diagram: catalog and service content flow through an ingestion job into an append-only StatewaveStore, which compiles Subjects read by the Shopper and Ops assistants via completionFn](docs/images/architecture.png)
 
-    ING["ingestion job<br/><i>server/src/ingest/run.js</i><br/>dedup by content hash"]
 
-    subgraph store["StatewaveStore &mdash; append-only, persisted to db.json"]
-        EP["Episodes"]
-        SUB["compileSubject()<br/>newest episode per sourceId"]
-        EP --> SUB
-    end
-
-    subgraph subjects["Compiled Subjects"]
-        SP["shop:products"]
-        FQ["faq:service"]
-        CG["content:guides"]
-        GAPS["ops:coverage-gaps"]
-    end
-
-    SHOP["Shopper Assistant<br/><i>POST /api/chat</i>"]
-    OPS["Ops Assistant<br/><i>POST /api/ops/chat</i>"]
-    LLM["completionFn<br/>LiteLLM | OpenRouter | offline"]
-
-    CAT --> ING
-    SVC --> ING
-    ING --> EP
-    SUB --> SP & FQ & CG & GAPS
-
-    SP & FQ & CG -. "getContext()" .-> SHOP
-    SP & FQ & GAPS -. "getContext()" .-> OPS
-
-    SHOP <--> LLM
-    OPS <--> LLM
-
-    SHOP == "ungrounded answer<br/>writes gap Episode" ==> EP
-    OPS == "resolve gap<br/>writes Episode" ==> EP
-
-    SHOP --> UI1["Storefront<br/><i>public/index.html</i>"]
-    OPS --> UI2["Ops console<br/><i>public/ops.html</i>"]
-```
 
 The thick edges are the closed loop: a question the shopper assistant *can't*
 ground becomes a `ops:coverage-gaps` Episode, which the Ops Assistant reads as
@@ -99,37 +59,7 @@ evidence, and resolving it appends another Episode with the same `sourceId`.
 
 ### One chat turn, end to end
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant U as Shopper
-    participant W as Chat widget
-    participant R as POST /api/chat
-    participant S as StatewaveStore
-    participant M as completionFn
-
-    U->>W: "Do you have anything for full shade?"
-    W->>R: { sessionId, message }
-    R->>R: validateChatRequest + rate limit (30/min per IP)
-    R->>S: getContext(readSubjects, query)
-    S-->>R: evidence chunks + citation IDs (S1, S2, …)
-    R->>M: system prompt + evidence block + history
-    M-->>R: { answer, grounded, citationIds }
-    R->>R: drop citationIds not in retrieved evidence → warnings
-    R->>S: resolveCitations(surviving IDs)
-    S-->>R: { subject, sourceId, label, snippet }
-
-    R->>S: append Episode → shop:conversations (every turn)
-
-    alt grounded && citations.length > 0
-        R-->>W: { answer, grounded: true, citations[] }
-        W-->>U: Answer with citation chips
-    else ungrounded or no surviving citation
-        R->>S: append Episode → ops:coverage-gaps (status: open)
-        R-->>W: { answer, grounded: false, citations: [] }
-        W-->>U: "I don't have grounded information on that"
-    end
-```
+![Sequence diagram: a shopper's chat message flows through the chat widget, the /api/chat route, StatewaveStore, and completionFn, resulting in either a grounded answer with citations or a logged coverage gap](docs/images/chat-sequence.png)
 
 **Subjects** used in this demo:
 

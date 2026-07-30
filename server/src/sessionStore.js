@@ -33,6 +33,7 @@ export function createSessionStore() {
       }
       evictOldestIfFull();
       const session = { id: sessionId || fallbackId, history: [], lastSeen: Date.now() };
+      sessions.set(session.id, session);
       return session;
     },
     save(session) {

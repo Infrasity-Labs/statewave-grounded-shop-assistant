@@ -53,10 +53,6 @@ export function runIngestion({ store } = {}) {
     if (!deduped) serviceIngested++;
   }
 
-  s.compileSubject("shop:products");
-  s.compileSubject("faq:service");
-  s.compileSubject("content:guides");
-
   return { store: s, productsIngested, serviceIngested, totalProducts: catalog.length, totalServiceDocs: serviceContent.length };
 }
 

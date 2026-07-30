@@ -22,6 +22,8 @@ const requireOpsAuth = opsAuth();
 
 router.use("/api/ops", requireOpsAuth);
 
+const ALLOWED_READ_SUBJECTS = ["ops:coverage-gaps", "shop:products", "faq:service"];
+
 /**
  * Ops chat route — the human-facing half of the coverage-gap loop. Reads
  * ops:coverage-gaps (what shoppers asked that we couldn't answer) alongside
@@ -35,8 +37,10 @@ router.post("/api/ops/chat", limiter, async (req, res) => {
 
   const session = sessions.get(sessionId, `ops_${Date.now()}`);
 
+  const requestedSubjects = readSubjects?.filter((s) => ALLOWED_READ_SUBJECTS.includes(s));
+
   const result = await opsAdapter.sendMessage(session, message, {
-    readSubjects: readSubjects?.length ? readSubjects : ["ops:coverage-gaps", "shop:products", "faq:service"],
+    readSubjects: requestedSubjects?.length ? requestedSubjects : ALLOWED_READ_SUBJECTS,
     retrievalConfig: retrievalConfig || { globalMaxTokens: 2400 },
     writeSubject: "ops:conversations",
   });

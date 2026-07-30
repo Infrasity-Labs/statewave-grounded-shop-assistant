@@ -18,6 +18,8 @@ const shopperAdapter = createStatewaveChatAdapter({
 const sessions = createSessionStore();
 const limiter = rateLimit({ windowMs: 60_000, max: 30 });
 
+const ALLOWED_READ_SUBJECTS = ["shop:products", "faq:service", "content:guides"];
+
 /**
  * Storefront chat route. Read-only over shop:products + faq:service +
  * content:guides. When an answer isn't grounded, the gap is written into
@@ -30,8 +32,10 @@ router.post("/api/chat", limiter, async (req, res) => {
 
   const session = sessions.get(sessionId, `sess_${Date.now()}`);
 
+  const requestedSubjects = readSubjects?.filter((s) => ALLOWED_READ_SUBJECTS.includes(s));
+
   const result = await shopperAdapter.sendMessage(session, message, {
-    readSubjects: readSubjects?.length ? readSubjects : ["shop:products", "faq:service", "content:guides"],
+    readSubjects: requestedSubjects?.length ? requestedSubjects : ALLOWED_READ_SUBJECTS,
     retrievalConfig: retrievalConfig || { globalMaxTokens: 2000 },
     writeSubject: "shop:conversations",
   });
