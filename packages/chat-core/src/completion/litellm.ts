@@ -1,13 +1,28 @@
+import type { ChatMessage, CompletionFn, CompletionResult } from "../types.js";
+
+export interface LiteLLMOptions {
+  baseUrl: string;
+  apiKey?: string;
+  model: string;
+}
+
+interface ChatCompletionResponse {
+  choices?: { message?: { content?: string } }[];
+}
+
 /**
  * completionFn bound to a LiteLLM proxy's OpenAI-compatible chat completions
  * API. LiteLLM itself isn't a model provider — it's a unified proxy in front
  * of whichever provider(s) it's configured with — so this just needs a base
  * URL, same request/response shape as OpenRouter/OpenAI.
  */
-export function createLiteLLMCompletionFn({ baseUrl, apiKey, model } = {}) {
+export function createLiteLLMCompletionFn({ baseUrl, apiKey, model }: LiteLLMOptions): CompletionFn {
   const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
 
-  return async function completionFn(messages, opts = {}) {
+  return async function completionFn(
+    messages: ChatMessage[],
+    opts: { signal?: AbortSignal } = {}
+  ): Promise<CompletionResult> {
     const body = {
       model,
       messages: messages.map((m) => ({ role: m.role, content: m.content })),
@@ -30,7 +45,7 @@ export function createLiteLLMCompletionFn({ baseUrl, apiKey, model } = {}) {
       throw new Error(`LiteLLM API error ${res.status}: ${errText}`);
     }
 
-    const json = await res.json();
+    const json = (await res.json()) as ChatCompletionResponse;
     const text = json.choices?.[0]?.message?.content ?? "";
     return { content: text };
   };

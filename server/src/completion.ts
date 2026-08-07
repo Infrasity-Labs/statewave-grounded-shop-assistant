@@ -1,10 +1,15 @@
-import { createOpenRouterCompletionFn, createLiteLLMCompletionFn, createOfflineCompletionFn } from "chat-core";
+import {
+  createOpenRouterCompletionFn,
+  createLiteLLMCompletionFn,
+  createOfflineCompletionFn,
+  type CompletionFn,
+} from "chat-core";
 
 const litellmBaseUrl = process.env.LITELLM_BASE_URL;
 const openrouterApiKey = process.env.OPENROUTER_API_KEY;
 
-let completionFn;
-let completionMode;
+let completionFn: CompletionFn;
+let completionMode: string;
 
 if (litellmBaseUrl) {
   const model = process.env.LITELLM_MODEL || "gpt-4o-mini";

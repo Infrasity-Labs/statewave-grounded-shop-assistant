@@ -85,16 +85,18 @@ packages/
                      via a completionFn, this repo wires up an LLM gateway
                      and an offline rule-based fallback
                      (packages/chat-core/src/completion/).
-  chat-widget/       Drop-in vanilla-JS chat UI, served as a static ES module,
+  chat-widget/       Drop-in vanilla-TS chat UI. Compiled to plain JS
+                     (`npm run build:widget`, wired into `dev`/`start`
+                     automatically) and served as a static ES module —
                      no bundler required to clone-and-run this demo.
 server/
-  src/index.js       Express app: serves the storefront, the ops console,
-                      the widget's static JS, and both /api/* route groups.
-  src/routes/chat.js  Shopper-facing /api/chat, the only part of the repo
+  src/index.ts       Express app: serves the storefront, the ops console,
+                      the widget's compiled JS, and both /api/* route groups.
+  src/routes/chat.ts  Shopper-facing /api/chat, the only part of the repo
                       that holds an LLM key; writes coverage gaps on misses.
-  src/routes/ops.js   Ops-facing /api/ops/chat, /api/ops/gaps, and gap
+  src/routes/ops.ts   Ops-facing /api/ops/chat, /api/ops/gaps, and gap
                       resolution.
-  src/ingest/run.js   Reads catalog.json + service-content.json, writes
+  src/ingest/run.ts   Reads catalog.json + service-content.json, writes
                       Episodes. Safe to re-run (deduped by content hash).
   data/               catalog.json, service-content.json (source content) and
                       db.json (generated store, gitignored, rebuilt on boot).

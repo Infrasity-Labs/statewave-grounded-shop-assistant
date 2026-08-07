@@ -12,7 +12,72 @@ const STOPWORDS = new Set([
   "at","as","from","by","need","want","get","got"
 ]);
 
-function tokenize(text) {
+/** Free-form per-episode metadata. Callers know the shape for their own subjects. */
+export type EpisodeMetadata = Record<string, unknown>;
+
+export interface Episode {
+  id: string;
+  subject: string;
+  sourceId: string;
+  text: string;
+  metadata: EpisodeMetadata;
+  contentHash: string;
+  createdAt: string;
+}
+
+export interface CreateEpisodeInput {
+  subject: string;
+  sourceId: string;
+  text: string;
+  metadata?: EpisodeMetadata;
+}
+
+export interface CreateEpisodeResult {
+  deduped: boolean;
+  id: string | null;
+}
+
+export interface EvidenceItem {
+  evidenceId: string;
+  subject: string;
+  sourceId: string;
+  text: string;
+  metadata: EpisodeMetadata;
+}
+
+export interface Citation {
+  evidenceId: string;
+  subject: string;
+  sourceId: string;
+  label: string;
+  snippet: string;
+}
+
+export interface GetContextParams {
+  readSubjects: string[];
+  query: string;
+  globalMaxTokens?: number;
+}
+
+export interface StoreOptions {
+  persistPath?: string | null;
+}
+
+interface PersistedShape {
+  episodes?: Episode[];
+}
+
+type ScoredEpisode = Episode & { _score: number };
+
+interface RankedBucket {
+  subject: string;
+  memories: ScoredEpisode[];
+  cursor: number;
+  budget: number;
+  used: number;
+}
+
+function tokenize(text: string | undefined | null): string[] {
   return (text || "")
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
@@ -20,16 +85,16 @@ function tokenize(text) {
     .filter((w) => w.length > 1 && !STOPWORDS.has(w));
 }
 
-function contentHash(subject, sourceId, text) {
+function contentHash(subject: string, sourceId: string, text: string): string {
   return createHash("sha256").update(`${subject}::${sourceId}::${text}`).digest("hex");
 }
 
 /** Rough token estimate (words * 1.3), good enough for a demo token budget. */
-function estimateTokens(text) {
+function estimateTokens(text: string | undefined | null): number {
   return Math.ceil((text || "").split(/\s+/).filter(Boolean).length * 1.3);
 }
 
-function scoreMemory(queryTokens, memory) {
+function scoreMemory(queryTokens: string[], memory: Episode): number {
   const memTokens = tokenize(memory.text + " " + JSON.stringify(memory.metadata || {}));
   if (queryTokens.length === 0 || memTokens.length === 0) return 0;
   const memSet = new Set(memTokens);
@@ -38,8 +103,9 @@ function scoreMemory(queryTokens, memory) {
   let score = overlap / Math.sqrt(memTokens.length);
 
   // Recency boost for anything carrying a timestamp (used heavily by ops:coverage-gaps).
-  if (memory.metadata?.timestamp) {
-    const ageMs = Date.now() - new Date(memory.metadata.timestamp).getTime();
+  const timestamp = memory.metadata?.timestamp;
+  if (typeof timestamp === "string") {
+    const ageMs = Date.now() - new Date(timestamp).getTime();
     const ageDays = ageMs / (1000 * 60 * 60 * 24);
     score += Math.max(0, 1 - ageDays / 14) * 0.5;
   }
@@ -55,7 +121,13 @@ function scoreMemory(queryTokens, memory) {
  * -> getContext (retrieve + budget + citation IDs) -> resolveCitations.
  */
 export class StatewaveStore {
-  constructor({ persistPath } = {}) {
+  persistPath: string | null;
+  episodes: Map<string, Episode>;
+  hashIndex: Set<string>;
+  private _saveTimer: ReturnType<typeof setTimeout> | null;
+  private _dirty: boolean;
+
+  constructor({ persistPath }: StoreOptions = {}) {
     this.persistPath = persistPath || null;
     this.episodes = new Map(); // id -> episode
     this.hashIndex = new Set(); // contentHash set, for idempotent ingestion
@@ -64,10 +136,10 @@ export class StatewaveStore {
     this._load();
   }
 
-  _load() {
+  private _load(): void {
     if (!this.persistPath || !existsSync(this.persistPath)) return;
     try {
-      const raw = JSON.parse(readFileSync(this.persistPath, "utf-8"));
+      const raw: PersistedShape = JSON.parse(readFileSync(this.persistPath, "utf-8"));
       for (const ep of raw.episodes || []) {
         this.episodes.set(ep.id, ep);
         this.hashIndex.add(ep.contentHash);
@@ -76,8 +148,9 @@ export class StatewaveStore {
       // A truncated/corrupt db.json (e.g. process killed mid-write) should not
       // take the whole server down — start from an empty store instead, and
       // say so loudly so it's not a silent data loss.
+      const message = err instanceof Error ? err.message : String(err);
       console.warn(
-        `StatewaveStore: could not read ${this.persistPath} (${err.message}). ` +
+        `StatewaveStore: could not read ${this.persistPath} (${message}). ` +
           `Starting from an empty store — delete the file or restore a backup if this is unexpected.`
       );
     }
@@ -88,7 +161,7 @@ export class StatewaveStore {
    * several chat turns landing close together) coalesces into a single
    * writeFileSync instead of rewriting the whole store on every call.
    */
-  _save() {
+  private _save(): void {
     if (!this.persistPath) return;
     this._dirty = true;
     if (this._saveTimer) return;
@@ -97,7 +170,7 @@ export class StatewaveStore {
   }
 
   /** Forces any pending write out immediately — call this before process exit. */
-  flush() {
+  flush(): void {
     if (this._saveTimer) {
       clearTimeout(this._saveTimer);
       this._saveTimer = null;
@@ -115,13 +188,13 @@ export class StatewaveStore {
    * Append one fact. Idempotent by content hash (subject+sourceId+text),
    * so re-running an ingestion job nightly does not duplicate unchanged rows.
    */
-  createEpisode({ subject, sourceId, text, metadata = {} }) {
+  createEpisode({ subject, sourceId, text, metadata = {} }: CreateEpisodeInput): CreateEpisodeResult {
     const hash = contentHash(subject, sourceId, text);
     if (this.hashIndex.has(hash)) {
       return { deduped: true, id: null };
     }
     const id = `ep_${hash.slice(0, 16)}`;
-    const episode = {
+    const episode: Episode = {
       id,
       subject,
       sourceId,
@@ -141,8 +214,8 @@ export class StatewaveStore {
    * episode per sourceId is kept as a "Memory" — this is what makes ingestion
    * safe to re-run: updated rows replace old facts instead of piling up.
    */
-  compileSubject(subject) {
-    const bySource = new Map();
+  compileSubject(subject: string): Episode[] {
+    const bySource = new Map<string, Episode>();
     for (const ep of this.episodes.values()) {
       if (ep.subject !== subject) continue;
       const existing = bySource.get(ep.sourceId);
@@ -158,19 +231,19 @@ export class StatewaveStore {
    * more read Subjects, merged round-robin and deduplicated, capped at a
    * global token budget split evenly across subjects.
    */
-  getContext({ readSubjects, query, globalMaxTokens = 2000 }) {
+  getContext({ readSubjects, query, globalMaxTokens = 2000 }: GetContextParams): EvidenceItem[] {
     const queryTokens = tokenize(query);
     const perSubjectBudget = Math.floor(globalMaxTokens / Math.max(1, readSubjects.length));
 
-    const ranked = readSubjects.map((subject) => {
+    const ranked: RankedBucket[] = readSubjects.map((subject) => {
       const memories = this.compileSubject(subject)
-        .map((m) => ({ ...m, _score: scoreMemory(queryTokens, m) }))
+        .map((m): ScoredEpisode => ({ ...m, _score: scoreMemory(queryTokens, m) }))
         .filter((m) => m._score > 0)
         .sort((a, b) => b._score - a._score);
       return { subject, memories, cursor: 0, budget: perSubjectBudget, used: 0 };
     });
 
-    const evidence = [];
+    const evidence: ScoredEpisode[] = [];
     let round = true;
     while (round) {
       round = false;
@@ -199,17 +272,17 @@ export class StatewaveStore {
   }
 
   /** Server-side only: resolve opaque evidence IDs back to real, citable sources. */
-  resolveCitations(evidence, citationIds) {
+  resolveCitations(evidence: EvidenceItem[], citationIds: string[]): Citation[] {
     const byId = new Map(evidence.map((e) => [e.evidenceId, e]));
     return citationIds
       .filter((id) => byId.has(id))
       .map((id) => {
-        const e = byId.get(id);
+        const e = byId.get(id)!;
         return {
           evidenceId: e.evidenceId,
           subject: e.subject,
           sourceId: e.sourceId,
-          label: e.metadata?.label || e.sourceId,
+          label: (e.metadata?.label as string | undefined) || e.sourceId,
           snippet: e.text.slice(0, 220),
         };
       });

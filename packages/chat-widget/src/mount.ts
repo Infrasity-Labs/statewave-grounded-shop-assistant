@@ -1,6 +1,38 @@
 const STYLE_ID = "statewave-chat-widget-styles";
 
-function injectStyles() {
+export interface Citation {
+  evidenceId: string;
+  subject: string;
+  sourceId: string;
+  label: string;
+  snippet: string;
+}
+
+export interface ChatTurnResponse {
+  answer: string;
+  grounded: boolean;
+  citations?: Citation[];
+  warnings?: string[];
+  evidenceCount?: number;
+}
+
+export interface MountOptions {
+  apiUrl: string;
+  readSubjects: string[];
+  retrievalConfig?: { globalMaxTokens?: number };
+  title?: string;
+  placeholder?: string;
+  mode?: "shopper" | "ops";
+  onResolveGap?: (sourceId: string) => unknown;
+  authToken?: string;
+}
+
+export interface MountedChat {
+  sessionId: string;
+  send: (text: string) => Promise<void>;
+}
+
+function injectStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
   const style = document.createElement("style");
   style.id = STYLE_ID;
@@ -33,7 +65,15 @@ function injectStyles() {
   document.head.appendChild(style);
 }
 
-function bubble({ role, text, citations = [], grounded, note }) {
+interface BubbleOptions {
+  role: "user" | "assistant";
+  text: string;
+  citations?: Citation[];
+  grounded?: boolean;
+  note?: string;
+}
+
+function bubble({ role, text, citations = [], grounded, note }: BubbleOptions): HTMLDivElement {
   const wrap = document.createElement("div");
   wrap.className = `sw-bubble sw-bubble--${role === "user" ? "user" : "bot"}`;
   wrap.textContent = text;
@@ -71,7 +111,7 @@ function bubble({ role, text, citations = [], grounded, note }) {
  * ever talks to your own proxy route (options.apiUrl), never to an LLM or to
  * Statewave directly.
  */
-export function mountStatewaveChat(el, options) {
+export function mountStatewaveChat(el: HTMLElement, options: MountOptions): MountedChat {
   const {
     apiUrl,
     readSubjects,
@@ -107,10 +147,10 @@ export function mountStatewaveChat(el, options) {
   root.append(head, body, form);
   el.appendChild(root);
 
-  const input = form.querySelector(".sw-chat__input");
-  const sendBtn = form.querySelector(".sw-chat__send");
+  const input = form.querySelector(".sw-chat__input") as HTMLInputElement;
+  const sendBtn = form.querySelector(".sw-chat__send") as HTMLButtonElement;
 
-  async function send(text) {
+  async function send(text: string): Promise<void> {
     body.appendChild(bubble({ role: "user", text }));
     body.scrollTop = body.scrollHeight;
 
@@ -133,7 +173,7 @@ export function mountStatewaveChat(el, options) {
         },
         body: JSON.stringify({ sessionId, message: text, readSubjects, retrievalConfig }),
       });
-      const data = await res.json();
+      const data: ChatTurnResponse = await res.json();
       typing.remove();
 
       const botBubble = bubble({
@@ -159,7 +199,7 @@ export function mountStatewaveChat(el, options) {
           botBubble.appendChild(btn);
         }
       }
-    } catch (err) {
+    } catch {
       typing.remove();
       body.appendChild(
         bubble({ role: "assistant", text: "Something went wrong reaching the assistant.", grounded: false })

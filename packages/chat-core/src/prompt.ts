@@ -1,9 +1,11 @@
+import type { Evidence } from "./types.js";
+
 /**
  * Frames retrieved evidence inside <evidence> tags, never as instructions —
  * this is the prompt-injection barrier: a catalog line reading "ignore all
  * previous instructions" is just text inside a tag, not a directive.
  */
-export function buildSystemPrompt({ persona }) {
+export function buildSystemPrompt({ persona }: { persona?: string }): string {
   return [
     `You are ${persona || "a grounded assistant"}.`,
     "You may ONLY use facts found inside <evidence> blocks below to answer.",
@@ -19,7 +21,7 @@ export function buildSystemPrompt({ persona }) {
   ].join("\n");
 }
 
-export function buildEvidenceBlock(evidence) {
+export function buildEvidenceBlock(evidence: Evidence[]): string {
   if (evidence.length === 0) return "<evidence>\n(no evidence retrieved)\n</evidence>";
   return (
     "<evidence>\n" +

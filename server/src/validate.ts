@@ -2,12 +2,41 @@ const MAX_MESSAGE_LENGTH = 2000;
 const MAX_READ_SUBJECTS = 10;
 const MAX_GLOBAL_TOKENS = 8000;
 
+interface RawChatRequestBody {
+  sessionId?: unknown;
+  message?: unknown;
+  readSubjects?: unknown;
+  retrievalConfig?: { globalMaxTokens?: unknown };
+}
+
+export interface ValidationError {
+  error: string;
+}
+
+export interface ValidatedChatRequest {
+  error?: undefined;
+  message: string;
+  sessionId?: string;
+  readSubjects?: string[];
+  retrievalConfig?: { globalMaxTokens: number };
+}
+
+/**
+ * Narrows the validateChatRequest() union. A plain `if (parsed.error)` can't
+ * do this on its own — `error` is a bare `string` on the failure branch, and
+ * TypeScript can't rule out an (unused, in practice) empty-string case
+ * collapsing both branches, so callers use this instead.
+ */
+export function isValidationError(result: ValidationError | ValidatedChatRequest): result is ValidationError {
+  return typeof result.error === "string";
+}
+
 /**
  * Validates and normalizes a /api/chat or /api/ops/chat request body.
  * Returns { error } on failure, or { message, sessionId, readSubjects, retrievalConfig } on success.
  */
-export function validateChatRequest(body) {
-  const { sessionId, message, readSubjects, retrievalConfig } = body || {};
+export function validateChatRequest(body: unknown): ValidationError | ValidatedChatRequest {
+  const { sessionId, message, readSubjects, retrievalConfig } = (body || {}) as RawChatRequestBody;
 
   if (!message || typeof message !== "string") {
     return { error: "message is required" };
@@ -30,7 +59,7 @@ export function validateChatRequest(body) {
     }
   }
 
-  let globalMaxTokens;
+  let globalMaxTokens: number | undefined;
   if (retrievalConfig?.globalMaxTokens !== undefined) {
     const n = Number(retrievalConfig.globalMaxTokens);
     if (!Number.isFinite(n) || n <= 0 || n > MAX_GLOBAL_TOKENS) {
@@ -41,8 +70,8 @@ export function validateChatRequest(body) {
 
   return {
     message,
-    sessionId,
-    readSubjects,
+    sessionId: sessionId as string | undefined,
+    readSubjects: readSubjects as string[] | undefined,
     retrievalConfig: globalMaxTokens !== undefined ? { globalMaxTokens } : undefined,
   };
 }

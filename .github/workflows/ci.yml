@@ -24,13 +24,15 @@ jobs:
 
       - run: npm ci
 
+      - run: npm run build
+
       - run: npm test
 
       # The demo must stay clone-and-run with no API key: boot it with an
       # empty environment and assert the offline responder comes up.
       - name: Smoke test (no API key)
         run: |
-          node server/src/index.js &
+          npm start &
           for i in $(seq 1 20); do
             curl -sf localhost:4000/healthz > /tmp/health.json && break
             sleep 1

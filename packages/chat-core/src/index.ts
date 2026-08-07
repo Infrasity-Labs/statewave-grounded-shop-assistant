@@ -1,10 +1,27 @@
 import { buildSystemPrompt, buildEvidenceBlock } from "./prompt.js";
+import type {
+  ChatMessage,
+  ChatSession,
+  ChatStore,
+  CompletionFn,
+  CompletionResult,
+  SendMessageConfig,
+  SendMessageResult,
+} from "./types.js";
 
+export * from "./types.js";
 export { createOpenRouterCompletionFn } from "./completion/openrouter.js";
 export { createLiteLLMCompletionFn } from "./completion/litellm.js";
 export { createOfflineCompletionFn } from "./completion/offline.js";
 
-function parseModelJson(raw) {
+interface ParsedModelJson {
+  answer: string;
+  grounded: boolean;
+  citationIds: string[];
+  invalidJson?: boolean;
+}
+
+function parseModelJson(raw: string): ParsedModelJson {
   const cleaned = raw.trim().replace(/^```json\s*|```$/g, "");
   try {
     const parsed = JSON.parse(cleaned);
@@ -18,19 +35,23 @@ function parseModelJson(raw) {
   }
 }
 
+export interface CreateAdapterOptions {
+  store: ChatStore;
+  completionFn: CompletionFn;
+  persona?: string;
+}
+
+export interface StatewaveChatAdapter {
+  sendMessage(session: ChatSession, userText: string, config: SendMessageConfig): Promise<SendMessageResult>;
+}
+
 /**
  * createStatewaveChatAdapter — the one thing every integration (server route,
  * React provider, vanilla widget) calls through. Orchestrates a full turn:
  * retrieve -> build prompt -> call the model -> validate citations -> persist.
  */
-export function createStatewaveChatAdapter({ store, completionFn, persona }) {
+export function createStatewaveChatAdapter({ store, completionFn, persona }: CreateAdapterOptions): StatewaveChatAdapter {
   return {
-    /**
-     * @param session {{ id: string, history?: Array<{role, content}> }}
-     * @param userText string
-     * @param config {{ readSubjects: string[], retrievalConfig?: { globalMaxTokens?: number },
-     *                   writeSubject?: string, signal?: AbortSignal }}
-     */
     async sendMessage(session, userText, config) {
       const { readSubjects, retrievalConfig = {}, writeSubject, signal } = config;
 
@@ -40,13 +61,13 @@ export function createStatewaveChatAdapter({ store, completionFn, persona }) {
         globalMaxTokens: retrievalConfig.globalMaxTokens ?? 2000,
       });
 
-      const messages = [
+      const messages: ChatMessage[] = [
         { role: "system", content: buildSystemPrompt({ persona }) },
         ...(session.history || []),
         { role: "user", content: `${buildEvidenceBlock(evidence)}\n\nQuestion: ${userText}` },
       ];
 
-      let raw;
+      let raw: CompletionResult;
       try {
         raw = await completionFn(messages, { signal });
       } catch (err) {
@@ -54,12 +75,12 @@ export function createStatewaveChatAdapter({ store, completionFn, persona }) {
           answer: "The assistant is temporarily unavailable. Please try again shortly.",
           grounded: false,
           citations: [],
-          warnings: [`completion_error: ${err.message}`],
+          warnings: [`completion_error: ${err instanceof Error ? err.message : String(err)}`],
         };
       }
 
       const parsed = parseModelJson(raw.content);
-      const warnings = [];
+      const warnings: string[] = [];
       if (parsed.invalidJson) warnings.push("model_returned_invalid_json");
 
       const validIds = parsed.citationIds.filter((id) => evidence.some((e) => e.evidenceId === id));

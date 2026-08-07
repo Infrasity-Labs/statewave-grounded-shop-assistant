@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Proxy service + ingestion job: the only part of this repo that holds API keys. Serves the storefront demo, the ops console, and their /api/chat routes.",
-  "main": "src/index.js",
+  "main": "src/index.ts",
   "dependencies": {
     "chat-core": "^1.0.0",
     "chat-widget": "^1.0.0",

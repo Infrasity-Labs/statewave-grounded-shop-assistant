@@ -1,8 +1,8 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { createStatewaveChatAdapter } from "chat-core";
 import { store } from "../store.js";
 import { completionFn } from "../completion.js";
-import { validateChatRequest } from "../validate.js";
+import { validateChatRequest, isValidationError } from "../validate.js";
 import { createSessionStore } from "../sessionStore.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 
@@ -25,9 +25,9 @@ const ALLOWED_READ_SUBJECTS = ["shop:products", "faq:service", "content:guides"]
  * content:guides. When an answer isn't grounded, the gap is written into
  * ops:coverage-gaps — this is the write side the Ops Assistant reads from.
  */
-router.post("/api/chat", limiter, async (req, res) => {
+router.post("/api/chat", limiter, async (req: Request, res: Response) => {
   const parsed = validateChatRequest(req.body);
-  if (parsed.error) return res.status(400).json({ error: parsed.error });
+  if (isValidationError(parsed)) return res.status(400).json({ error: parsed.error });
   const { message, sessionId, readSubjects, retrievalConfig } = parsed;
 
   const session = sessions.get(sessionId, `sess_${Date.now()}`);
