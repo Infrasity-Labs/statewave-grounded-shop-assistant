@@ -7,16 +7,47 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = join(__dirname, "..", "..", "data");
 const DB_PATH = join(DATA_DIR, "db.json");
 
+interface CatalogProduct {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  currency: string;
+  stock: number;
+  shipsInDays: number;
+  light?: string;
+  description: string;
+  careNotes: string;
+}
+
+interface ServiceContentDoc {
+  id: string;
+  title: string;
+  text: string;
+}
+
+export interface RunIngestionOptions {
+  store?: StatewaveStore;
+}
+
+export interface IngestionResult {
+  store: StatewaveStore;
+  productsIngested: number;
+  serviceIngested: number;
+  totalProducts: number;
+  totalServiceDocs: number;
+}
+
 /**
  * Periodic ingestion job: read the catalog DB + curated service content,
  * build one clean fact text per row, and ingest as Episodes. Content-hash
  * idempotency (built into StatewaveStore) makes this safe to re-run nightly —
  * unchanged rows are deduped, not duplicated.
  */
-export function runIngestion({ store } = {}) {
+export function runIngestion({ store }: RunIngestionOptions = {}): IngestionResult {
   const s = store || new StatewaveStore({ persistPath: DB_PATH });
 
-  const catalog = JSON.parse(readFileSync(join(DATA_DIR, "catalog.json"), "utf-8"));
+  const catalog: CatalogProduct[] = JSON.parse(readFileSync(join(DATA_DIR, "catalog.json"), "utf-8"));
   let productsIngested = 0;
   for (const p of catalog) {
     const stockLine = p.stock > 0 ? `In stock (${p.stock} available), ships in ~${p.shipsInDays} days.` : `Currently out of stock. ${p.careNotes}`;
@@ -40,7 +71,9 @@ export function runIngestion({ store } = {}) {
     if (!deduped) productsIngested++;
   }
 
-  const serviceContent = JSON.parse(readFileSync(join(DATA_DIR, "service-content.json"), "utf-8"));
+  const serviceContent: ServiceContentDoc[] = JSON.parse(
+    readFileSync(join(DATA_DIR, "service-content.json"), "utf-8")
+  );
   let serviceIngested = 0;
   for (const doc of serviceContent) {
     const subject = doc.id.startsWith("guide-") ? "content:guides" : "faq:service";

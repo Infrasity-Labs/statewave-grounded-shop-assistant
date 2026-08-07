@@ -27,9 +27,10 @@ app.use(express.json());
 app.use(chatRoutes);
 app.use(opsRoutes);
 
-// Serve the widget package's browser JS directly as static ES modules —
-// no bundler needed to clone-and-run this demo.
-app.use("/vendor/chat-widget", express.static(join(ROOT, "packages", "chat-widget", "src")));
+// Serve the widget package's compiled browser JS as static ES modules — the
+// widget itself is TypeScript, but a browser can only load plain JS, so
+// `predev`/`prestart` compile it to dist/ first (see package.json).
+app.use("/vendor/chat-widget", express.static(join(ROOT, "packages", "chat-widget", "dist")));
 
 app.use(express.static(join(ROOT, "public")));
 
@@ -57,7 +58,7 @@ const server = app.listen(PORT, () => {
 
 // Flush any debounced db.json write before the process actually exits, so a
 // deploy/restart can't drop the last few seconds of episodes.
-function shutdown(signal) {
+function shutdown(signal: string): void {
   console.log(`\n${signal} received, flushing store and shutting down…`);
   store.flush();
   server.close(() => process.exit(0));
