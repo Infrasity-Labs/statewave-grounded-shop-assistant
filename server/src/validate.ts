@@ -41,7 +41,11 @@ export function validateChatRequest(body: unknown): ValidationError | ValidatedC
   if (!message || typeof message !== "string") {
     return { error: "message is required" };
   }
-  if (message.length > MAX_MESSAGE_LENGTH) {
+  const trimmedMessage = message.trim();
+  if (!trimmedMessage) {
+    return { error: "message must not be empty or whitespace-only" };
+  }
+  if (trimmedMessage.length > MAX_MESSAGE_LENGTH) {
     return { error: `message must be ${MAX_MESSAGE_LENGTH} characters or fewer` };
   }
 
@@ -69,7 +73,7 @@ export function validateChatRequest(body: unknown): ValidationError | ValidatedC
   }
 
   return {
-    message,
+    message: trimmedMessage,
     sessionId: sessionId as string | undefined,
     readSubjects: readSubjects as string[] | undefined,
     retrievalConfig: globalMaxTokens !== undefined ? { globalMaxTokens } : undefined,
